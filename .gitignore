@@ -1,0 +1,15 @@
+﻿# Secrets and keys - never commit
+*.pem
+*.key
+id_*
+*.pub
+*.pfx
+.env
+*.env
+*.parameters.json
+*.local.json
+
+# Local tooling
+.azure/
+.vscode/
+*.log
