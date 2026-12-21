@@ -1,0 +1,70 @@
+﻿name: infra-03
+
+on:
+  pull_request:
+    paths: [ '03-infrastructure-as-code/**', '.github/workflows/infra-03.yml' ]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'deploy or destroy'
+        type: choice
+        options: [ deploy, destroy ]
+        default: deploy
+
+permissions:
+  id-token: write   # needed for OIDC login to Azure
+  contents: read
+
+env:
+  RG: rg-iac-demo
+  LOCATION: westus2
+  DIR: 03-infrastructure-as-code
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint and build Bicep
+        run: az bicep build --file $DIR/main.bicep
+
+  what-if:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: What-if preview
+        run: az deployment group what-if -g $RG -f $DIR/main.bicep -p $DIR/main.bicepparam
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'deploy'
+    needs: what-if
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy
+        run: az deployment group create -g $RG -f $DIR/main.bicep -p $DIR/main.bicepparam
+
+  destroy:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: actions/checkout@v4
+      - name: Empty the resource group
+        run: az deployment group create -g $RG -f $DIR/empty.bicep --mode Complete
+
